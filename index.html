@@ -94,7 +94,7 @@ ver_(0);
 if(!CONFIG)estado("Falta pegar la configuración de Firebase.");
 else{const u="https://www.gstatic.com/firebasejs/10.12.2/";const app=await import(u+"firebase-app.js"),au=await import(u+"firebase-auth.js");fs=await import(u+"firebase-firestore.js");
 const ap=app.initializeApp(CONFIG),auth=au.getAuth(ap);base=fs.getFirestore(ap);let offG;
-$("entrar").onclick=()=>au.signInWithPopup(auth,new au.GoogleAuthProvider()).catch(()=>estado("No se pudo entrar. Abre la página en Chrome o Safari."));
+$("entrar").onclick=()=>au.signInWithPopup(auth,new au.GoogleAuthProvider()).catch(e=>estado("No se pudo entrar. Código: "+e.code));
 $("salir").onclick=()=>au.signOut(auth);$("grupo").onchange=()=>conectar($("grupo").value);
 $("crear").onclick=async()=>{const nombre=$("nuevo").value.trim();if(!nombre){$("nuevo").focus();return}try{const ref=fs.doc(fs.collection(base,"grupos"));await fs.setDoc(ref,{nombre,dueno:user.uid,miembros:[user.uid]});$("nuevo").value="";$("grupo").value=ref.id;conectar(ref.id);estado("Grupo creado.")}catch{estado("No se pudo crear el grupo.")}};
 $("invitar").onclick=async()=>{const link=location.origin+location.pathname+"?unirme="+gid;try{await navigator.clipboard.writeText(link);estado("Enlace copiado.")}catch{estado(link)}};
