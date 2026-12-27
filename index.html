@@ -96,7 +96,9 @@ $("qd").onclick=async()=>{if(!conNombre())return;for(const f of [...sel]){if(awa
 $("buscar").onclick=async()=>{try{const r=await(await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+encodeURIComponent($("dir").value||$("nom").value))).json();
 if(!r[0]){estado("No encontré esa dirección. Toca el mapa.");return}mapa.setView([r[0].lat,r[0].lon],16);marcar({lat:+r[0].lat,lng:+r[0].lon})}catch{estado("La búsqueda falló. Toca el mapa.")}};
 $("as").onclick=async()=>{const nombre=$("nom").value.trim();if(!nombre){$("nom").focus();return}
-if(await poner("lugares","l"+Date.now(),{nombre,dir:$("dir").value.trim(),costo:+$("costo").value,...punto})){$("nom").value=$("dir").value="";punto=null;estado("Lugar guardado.");pintar()}};
+const dir=$("dir").value.trim(),c=+$("costo").value,p=punto;punto=null;$("nom").value=$("dir").value="";$("costo").value="1";
+const listo=poner("lugares","l"+Date.now(),{nombre,dir,costo:c,...p});pintar();$("nom").focus();
+if(await listo)estado("Lugar guardado ✅");else{$("nom").value=nombre;$("dir").value=dir;$("costo").value=c;punto=p;pintar()}};
 const pantalla=p=>["pLogin","pNombre","pGrupos","app"].forEach(x=>$(x).hidden=x!=p);
 const lee=k=>{try{return localStorage.getItem(k)}catch{return null}},guarda=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 const perfil=()=>gid&&poner("perfiles",user.uid,{uid:user.uid,nombre:yo(),color:$("color").value});
