@@ -15,6 +15,14 @@ i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:1px}#map{
 #nav{flex-wrap:nowrap;overflow-x:auto;background:var(--ac);padding:6px;border-radius:12px;gap:4px}#nav button{flex:1;border:0;background:transparent;color:var(--bg);white-space:nowrap}#nav button.on{background:var(--card);color:var(--ink)}
 .entre{justify-content:space-between}.cal button.on{outline:3px solid var(--ink)}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:2000;width:max-content;max-width:90%}#toast:empty{display:none}
+*{box-sizing:border-box}img,select,input{max-width:100%}body{overflow-wrap:anywhere}.cal{grid-template-columns:repeat(7,minmax(0,1fr))}
+@media(max-width:560px){
+body{padding:8px}header{font-size:1.8rem;padding:18px 8px}section{padding:10px 8px}h2{font-size:1.2rem}
+input,select,button{font-size:16px;min-height:44px}input[type=color]{width:56px}
+#nav{display:grid;grid-template-columns:repeat(6,1fr);overflow:visible}#nav button{grid-column:span 2;white-space:normal;overflow-wrap:normal;font-size:13px;padding:6px 2px}#nav button:nth-child(n+4){grid-column:span 3}
+.cal{gap:3px}.cal button{min-height:46px;padding:2px 0;border-radius:8px}.cal i{width:7px;height:7px}
+#nom,#dir,#ig,#costo,#nuevo,#yo{width:100%}#map{height:240px}
+}
 </style></head><body>
 <header>Plancito 💜</header><div id="toast" role="status"></div>
 <section id="pLogin"><p>Organiza salidas con tus grupos.</p><button class="on" id="entrar">Entrar con Google</button></section>
@@ -24,8 +32,9 @@ i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:1px}#map{
 <div class="row entre"><h2 id="titulo"></h2><button id="invitar">Copiar invitación</button></div>
 <div class="row"><b id="hola"></b><label>Mi color <input id="color2" type="color"></label><button id="editar">Cambiar nombre</button></div>
 <nav id="nav"></nav>
+<p id="ayuda">📌 Elige tus días libres junto con tu hora; luego cruzamos horarios en Coincidencias.</p>
 <div class="row" id="mesbar"><button id="ant">‹</button><b id="mes"></b><button id="sig">›</button></div>
-<section id="v0"><p>Toca uno o varios días. La hora de abajo vale para todos, y puedes cambiar la de cada día en la lista.</p><div class="cal" id="c0"></div>
+<section id="v0"><div class="cal" id="c0"></div>
 <div class="row">Desde <input id="de" type="time" value="15:00"> hasta <input id="a" type="time" value="20:00"></div>
 <p id="cuenta"></p><div id="horas"></div>
 <div class="row"><button class="on" id="gd">Guardar mis días</button><button id="qd">Quitar los marcados</button></div></section>
@@ -94,8 +103,8 @@ else $("reco").append(el("p","Falta un día con horas en común y al menos un lu
 $("planes").replaceChildren(...Object.entries(D.planes).map(([id,pl])=>{const a=el("article"),r=el("div","","row"),q=v=>Object.entries(pl.van).filter(e=>e[1]==v).map(e=>e[0]).join(", ")||"nadie aún";
 [["Puedo",true],["No puedo",false]].forEach(([t,v])=>r.append(boton(t,()=>conNombre()&&poner("planes",id,{...pl,van:{...pl.van,[yo()]:v}}),pl.van[yo()]===v?"on":"")));
 a.append(el("h3","Plan confirmado"),el("p",pl.texto),el("p","✅ "+q(true)),el("p","❌ "+q(false)),r);return a}))}
-function ver_(i){vista=i;[0,1,2,3,4].forEach(n=>$("v"+n).hidden=n!=i);$("mesbar").hidden=!(i==0||i==3);[...$("nav").children].forEach((b,n)=>b.className=n==i?"on":"");if(i==1)mapa.invalidateSize()}
-["1. Mis días","2. Lugares","3. Elegir","4. Coincidencias","Miembros"].forEach((t,i)=>$("nav").append(boton(t,()=>ver_(i))));
+function ver_(i){vista=i;[0,1,2,3,4].forEach(n=>$("v"+n).hidden=n!=i);$("mesbar").hidden=!(i==0||i==3);$("ayuda").hidden=i!=0;[...$("nav").children].forEach((b,n)=>b.className=n==i?"on":"");if(i==1)mapa.invalidateSize()}
+["1. Disponibilidad","2. Lugares","3. Elegir","4. Coincidencias","Miembros"].forEach((t,i)=>$("nav").append(boton(t,()=>ver_(i))));
 $("ant").onclick=()=>{m.setMonth(m.getMonth()-1);pintar()};$("sig").onclick=()=>{m.setMonth(m.getMonth()+1);pintar()};
 $("de").onchange=$("a").onchange=()=>{horas={};pintar()};
 $("gd").onclick=async()=>{if(!conNombre())return;const L=[...sel].map(f=>({f,...(horas[f]||{de:$("de").value,a:$("a").value})}));if(!L.length||L.some(x=>!(x.de<x.a))){estado("Marca días y revisa las horas.");return}
