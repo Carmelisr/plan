@@ -1,0 +1,108 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Salidas de amigas</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{color-scheme:light dark;--bg:#f3f0ff;--card:#fff;--ink:#2b1f52;--line:#d8d0f5;--ac:#6a3fe0}
+@media(prefers-color-scheme:dark){:root{--bg:#191430;--card:#251e45;--ink:#f1edff;--line:#423872;--ac:#a98cff}}
+body{margin:0 auto;max-width:720px;padding:14px;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;max-width:100%}
+button{cursor:pointer}.on{background:var(--ac);color:var(--bg)}nav,.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+section,article{background:var(--card);border-radius:14px;padding:12px;margin-top:10px}article{border:1px solid var(--line);border-left:8px solid}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal button{min-height:50px;padding:4px 0}
+i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:1px}#map{height:300px;border-radius:12px}
+</style></head><body>
+<h1>Salidas de amigas 💜</h1><p id="estado"></p>
+<div class="row"><button class="on" id="entrar">Entrar con Google</button></div>
+<div id="panel" hidden><div class="row"><select id="grupo"></select><button id="invitar">Copiar invitación</button><button id="salir">Cerrar sesión</button></div>
+<div class="row"><input id="nuevo" placeholder="Nombre del grupo nuevo" maxlength="30"><button id="crear">Crear grupo</button></div></div>
+<main id="app" hidden><div class="row">Tu nombre <input id="yo" maxlength="20"></div>
+<nav id="nav"></nav>
+<div class="row" id="mesbar"><button id="ant">‹</button><b id="mes"></b><button id="sig">›</button></div>
+<section id="v0"><p>Marca los días que puedes, pon tus horas y guarda.</p><div class="cal" id="c0"></div>
+<div class="row">Desde <input id="de" type="time" value="15:00"> hasta <input id="a" type="time" value="20:00"></div>
+<div class="row"><button class="on" id="gd">Guardar mis días</button><button id="qd">Quitar los marcados</button></div></section>
+<section id="v1"><h2>Pool de lugares</h2><div class="row"><input id="nom" placeholder="Nombre"><input id="dir" placeholder="Dirección y ciudad">
+<select id="costo"><option value="1">🟢 Bajo</option><option value="2">🟡 Medio</option><option value="3">🔴 Alto</option></select></div>
+<div class="row"><button id="buscar">Buscar en el mapa</button><button class="on" id="as">Guardar lugar</button></div><div id="map"></div><p>También puedes tocar el mapa para poner el punto.</p></section>
+<section id="v2"><h2>¿A cuáles quieres ir?</h2><div id="elegir"></div></section>
+<section id="v3"><h2>Coincidencias</h2><div class="row" id="leyenda"></div><div class="cal" id="c3"></div><div id="match"></div><h2>Lugares elegidos</h2><div id="top"></div><h2>Recomendación</h2><div id="reco"></div><div id="planes"></div></section>
+</main>
+<script type="module">
+// PEGA AQUÍ tu configuración de Firebase en lugar de null
+const CONFIG = {apiKey:"AIzaSyA0r_VBX0pzYQttsnA3mgV6rrT-GhjnMmM",authDomain:"plancito-edf37.firebaseapp.com",projectId:"plancito-edf37",storageBucket:"plancito-edf37.firebasestorage.app",messagingSenderId:"165200025650",appId:"1:165200025650:web:f8559732096419b53d442b"};
+
+const $=id=>document.getElementById(id),el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e};
+const COL=["#e0457b","#1f9d8a","#e58a00","#3b7ddd","#8b4fd8","#5a9e2f","#d9482b","#7a6a58"],NC=["","#1f8a5b","#c27c00","#cc2f6b"],CT=["","bajo","medio","alto"];
+const N=["dispo","lugares","gustos","planes"];let D={dispo:{},lugares:{},gustos:{},planes:{}},vista=0,user=null,gid="",sel=new Set(),punto=null,fs,base,offs=[];
+const m=new Date();m.setDate(1);
+const limpio=t=>t.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"-");
+const yo=()=>$("yo").value.trim(),clave=()=>user.uid,estado=t=>$("estado").textContent=t;
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),ver=f=>f.split("-").reverse().join("/");
+async function poner(c,id,v){try{const r=fs.doc(base,"grupos",gid,c,id);await(v?fs.setDoc(r,v):fs.deleteDoc(r));return true}catch{estado("No se pudo guardar.");return false}}
+const boton=(t,f,c)=>{const b=el("button",t,c);b.onclick=()=>f(b);return b};
+const conNombre=()=>yo()?true:($("yo").focus(),estado("Escribe tu nombre primero."),false);
+function tarjeta(l,extra){const a=el("article");a.style.borderLeftColor=NC[l.costo];const link=el("a","Abrir en OpenStreetMap");link.target="_blank";
+link.href=l.lat?`https://www.openstreetmap.org/?mlat=${+l.lat}&mlon=${+l.lng}#map=17/${+l.lat}/${+l.lng}`:"https://www.openstreetmap.org/search?query="+encodeURIComponent(l.nombre+" "+l.dir);
+a.append(el("h3",l.nombre),el("p",`Costo ${CT[l.costo]}. ${l.dir} ${extra||""}`),link);return a}
+const mapa=L.map("map").setView([34.05,-118.24],10),capa=L.layerGroup().addTo(mapa);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© colaboradores de OpenStreetMap"}).addTo(mapa);
+const marcar=p=>{punto=p;pintar()};mapa.on("click",e=>marcar({lat:e.latlng.lat,lng:e.latlng.lng}));
+function calendario(id,dias,gente,color){const c=$(id);c.replaceChildren(..."LMMJVSD".split("").map(d=>el("b",d)));const y=m.getFullYear(),n=m.getMonth();
+for(let i=(m.getDay()+6)%7;i--;)c.append(el("span"));
+for(let d=1;d<=new Date(y,n+1,0).getDate();d++){const f=iso(new Date(y,n,d)),q=dias.filter(x=>x.fecha==f);
+const b=boton(d,()=>{if(id=="c0"){sel.has(f)?sel.delete(f):sel.add(f);pintar()}},id=="c0"&&sel.has(f)?"on":"");b.append(el("br"));
+q.filter(x=>id=="c3"||x.uid==user.uid).forEach(x=>{const i=el("i");i.style.background=color(x.nombre);i.title=x.nombre;b.append(i)});c.append(b)}}
+function pintar(){
+const dias=Object.values(D.dispo),gustos=Object.values(D.gustos),gente=[...new Set([...dias,...gustos].map(x=>limpio(x.nombre)))].sort(),color=n=>COL[Math.max(0,gente.indexOf(limpio(n)))%COL.length];
+$("mes").textContent=m.toLocaleDateString("es",{month:"long",year:"numeric"});
+calendario("c0",dias,gente,color);calendario("c3",dias,gente,color);
+$("leyenda").replaceChildren(...[...new Map([...dias,...gustos].map(x=>[limpio(x.nombre),x.nombre]))].map(([,n])=>{const s=el("span",n),i=el("i");i.style.background=color(n);s.prepend(i);return s}));
+const lugares=Object.entries(D.lugares);capa.clearLayers();
+lugares.forEach(([,l])=>l.lat&&L.circleMarker([l.lat,l.lng],{color:NC[l.costo],radius:9}).bindPopup(el("b",l.nombre)).addTo(capa));
+if(punto)L.circleMarker([punto.lat,punto.lng],{radius:11}).addTo(capa);
+const mios=D.gustos[clave()]?.lugares||[];
+$("elegir").replaceChildren(...lugares.map(([id,l])=>{const t=tarjeta(l),si=mios.includes(id),r=el("div","","row");
+r.append(boton(si?"✓ Lo quiero":"Elegir",()=>conNombre()&&poner("gustos",clave(),{uid:user.uid,nombre:yo(),lugares:si?mios.filter(x=>x!=id):[...mios,id]}),si?"on":""),boton("Borrar",b=>b.textContent=="Borrar"?b.textContent="Confirmar borrado":poner("lugares",id)));t.append(r);return t}));
+if(!lugares.length)$("elegir").append(el("p","Primero agreguen lugares al pool."));
+const G={};dias.filter(x=>x.fecha>=iso(new Date())).forEach(x=>(G[x.fecha]??=[]).push(x));
+const M=Object.entries(G).filter(g=>g[1].length>1).map(([f,g])=>({f,g,de:g.map(x=>x.de).sort().pop(),a:g.map(x=>x.a).sort()[0]})).sort((x,y)=>(y.de<y.a)-(x.de<x.a)||y.g.length-x.g.length||x.f.localeCompare(y.f));
+$("match").replaceChildren(...M.slice(0,6).map(x=>el("p",`${ver(x.f)}: ${x.g.map(p=>p.nombre).join(", ")}. ${x.de<x.a?"De "+x.de+" a "+x.a:"Las horas no se cruzan"}`)));
+if(!M.length)$("match").append(el("p","Aún no hay días en común."));
+const T=lugares.map(([id,l])=>({l,q:gustos.filter(g=>g.lugares.includes(id)).map(g=>g.nombre)})).filter(x=>x.q.length).sort((a,b)=>b.q.length-a.q.length||a.l.costo-b.l.costo);
+$("top").replaceChildren(...T.map(x=>tarjeta(x.l,"Lo eligieron: "+x.q.join(", "))));
+const d=M.find(x=>x.de<x.a),p=T[0];$("reco").replaceChildren();
+if(d&&p){$("reco").append(el("p",`${p.l.nombre}, el ${ver(d.f)} de ${d.de} a ${d.a}. Pueden ${d.g.length} de ${gente.length} y ${p.q.length} eligieron el lugar.`),boton("Confirmar este plan",()=>poner("planes",d.f,{texto:`${ver(d.f)} a las ${d.de}: ${p.l.nombre}, ${p.l.dir}`,van:{}}),"on"))}
+else $("reco").append(el("p","Falta un día con horas en común y al menos un lugar elegido."));
+$("planes").replaceChildren(...Object.entries(D.planes).map(([id,pl])=>{const a=el("article"),r=el("div","","row"),q=v=>Object.entries(pl.van).filter(e=>e[1]==v).map(e=>e[0]).join(", ")||"nadie aún";
+[["Puedo",true],["No puedo",false]].forEach(([t,v])=>r.append(boton(t,()=>conNombre()&&poner("planes",id,{...pl,van:{...pl.van,[yo()]:v}}),pl.van[yo()]===v?"on":"")));
+a.append(el("h3","Plan confirmado"),el("p",pl.texto),el("p","✅ "+q(true)),el("p","❌ "+q(false)),r);return a}))}
+function ver_(i){vista=i;[0,1,2,3].forEach(n=>$("v"+n).hidden=n!=i);$("mesbar").hidden=!(i==0||i==3);[...$("nav").children].forEach((b,n)=>b.className=n==i?"on":"");if(i==1)mapa.invalidateSize()}
+["1. Mis días","2. Lugares","3. Elegir","4. Coincidencias"].forEach((t,i)=>$("nav").append(boton(t,()=>ver_(i))));
+$("ant").onclick=()=>{m.setMonth(m.getMonth()-1);pintar()};$("sig").onclick=()=>{m.setMonth(m.getMonth()+1);pintar()};
+$("gd").onclick=async()=>{const de=$("de").value,a=$("a").value;if(!conNombre())return;if(!sel.size||!(de<a)){estado("Marca días y revisa las horas.");return}
+for(const f of [...sel]){if(!await poner("dispo",clave()+"_"+f,{uid:user.uid,nombre:yo(),fecha:f,de,a}))return;sel.delete(f)}pintar();estado("Días guardados.")};
+$("qd").onclick=async()=>{if(!conNombre())return;for(const f of [...sel]){if(await poner("dispo",clave()+"_"+f))sel.delete(f)}pintar()};
+$("buscar").onclick=async()=>{try{const r=await(await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+encodeURIComponent($("dir").value||$("nom").value))).json();
+if(!r[0]){estado("No encontré esa dirección. Toca el mapa.");return}mapa.setView([r[0].lat,r[0].lon],16);marcar({lat:+r[0].lat,lng:+r[0].lon})}catch{estado("La búsqueda falló. Toca el mapa.")}};
+$("as").onclick=async()=>{const nombre=$("nom").value.trim();if(!nombre){$("nom").focus();return}
+if(await poner("lugares","l"+Date.now(),{nombre,dir:$("dir").value.trim(),costo:+$("costo").value,...punto})){$("nom").value=$("dir").value="";punto=null;estado("Lugar guardado.");pintar()}};
+function conectar(id){offs.forEach(f=>f());offs=[];gid=id;sel.clear();punto=null;D={dispo:{},lugares:{},gustos:{},planes:{}};$("app").hidden=!id;$("invitar").hidden=!id;if(!id)return;
+try{localStorage.setItem("grupo",id)}catch{}pintar();mapa.invalidateSize();
+offs=N.map(c=>fs.onSnapshot(fs.collection(base,"grupos",id,c),s=>{D[c]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));pintar()},()=>estado("No tienes acceso a este grupo.")))}
+ver_(0);
+if(!CONFIG)estado("Falta pegar la configuración de Firebase.");
+else{const u="https://www.gstatic.com/firebasejs/10.12.2/";const app=await import(u+"firebase-app.js"),au=await import(u+"firebase-auth.js");fs=await import(u+"firebase-firestore.js");
+const ap=app.initializeApp(CONFIG),auth=au.getAuth(ap);base=fs.getFirestore(ap);let offG;
+$("entrar").onclick=()=>au.signInWithPopup(auth,new au.GoogleAuthProvider()).catch(()=>estado("No se pudo entrar. Abre la página en Chrome o Safari."));
+$("salir").onclick=()=>au.signOut(auth);$("grupo").onchange=()=>conectar($("grupo").value);
+$("crear").onclick=async()=>{const nombre=$("nuevo").value.trim();if(!nombre){$("nuevo").focus();return}try{const ref=fs.doc(fs.collection(base,"grupos"));await fs.setDoc(ref,{nombre,dueno:user.uid,miembros:[user.uid]});$("nuevo").value="";$("grupo").value=ref.id;conectar(ref.id);estado("Grupo creado.")}catch{estado("No se pudo crear el grupo.")}};
+$("invitar").onclick=async()=>{const link=location.origin+location.pathname+"?unirme="+gid;try{await navigator.clipboard.writeText(link);estado("Enlace copiado.")}catch{estado(link)}};
+au.onAuthStateChanged(auth,async x=>{user=x;offG?.();conectar("");$("entrar").hidden=!!x;$("panel").hidden=!x;estado("");if(!x)return;
+$("yo").value=(x.displayName||"").split(" ")[0];try{$("yo").value=localStorage.getItem("yo_"+x.uid)||$("yo").value}catch{}
+let pref="";try{pref=localStorage.getItem("grupo")}catch{}
+const inv=new URLSearchParams(location.search).get("unirme");if(inv){try{await fs.updateDoc(fs.doc(base,"grupos",inv),{miembros:fs.arrayUnion(x.uid)});pref=inv;history.replaceState(null,"",location.pathname)}catch{estado("La invitación no es válida.")}}
+offG=fs.onSnapshot(fs.query(fs.collection(base,"grupos"),fs.where("miembros","array-contains",x.uid)),s=>{const ids=s.docs.map(d=>d.id);$("grupo").replaceChildren(...s.docs.map(d=>new Option(d.data().nombre,d.id)));
+const id=ids.includes(gid)?gid:ids.includes(pref)?pref:ids[0]||"";$("grupo").value=id;if(id!=gid)conectar(id);if(!id)estado("Crea tu primer grupo o abre un enlace de invitación.")},()=>estado("No se pudieron cargar tus grupos."))})}
+$("yo").onchange=()=>{try{localStorage.setItem("yo_"+user.uid,yo())}catch{}pintar()};
+</script></body></html>
