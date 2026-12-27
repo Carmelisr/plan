@@ -29,11 +29,12 @@ i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:1px}#map{
 <div class="row">Desde <input id="de" type="time" value="15:00"> hasta <input id="a" type="time" value="20:00"></div>
 <p id="cuenta"></p><div id="horas"></div>
 <div class="row"><button class="on" id="gd">Guardar mis días</button><button id="qd">Quitar los marcados</button></div></section>
-<section id="v1"><h2>Pool de lugares</h2><div class="row"><input id="nom" placeholder="Nombre"><input id="dir" placeholder="Dirección y ciudad">
+<section id="v1"><h2>Pool de lugares</h2><div class="row"><input id="nom" placeholder="Nombre"><input id="dir" placeholder="Dirección y ciudad"><input id="ig" placeholder="Instagram: enlace o @usuario">
 <select id="costo"><option value="1">🟢 Bajo</option><option value="2">🟡 Medio</option><option value="3">🔴 Alto</option></select></div>
-<div class="row"><button id="buscar">Buscar en el mapa</button><button class="on" id="as">Guardar lugar</button></div><div id="map"></div><p>También puedes tocar el mapa para poner el punto.</p></section>
+<div class="row"><button id="buscar">Buscar en el mapa</button><button class="on" id="as">Guardar lugar</button><button id="cancelar" hidden>Cancelar</button></div><div id="map"></div><p>También puedes tocar el mapa para poner el punto.</p><div id="pool"></div></section>
 <section id="v2"><h2>¿A cuáles quieres ir?</h2><div id="elegir"></div></section>
 <section id="v3"><h2>Coincidencias</h2><div class="row" id="leyenda"></div><div class="cal" id="c3"></div><div id="match"></div><h2>Lugares elegidos</h2><div id="top"></div><h2>Recomendación</h2><div id="reco"></div><div id="planes"></div></section>
+<section id="v4" hidden><h2 id="cuantos">Miembros</h2><div id="miembros"></div></section>
 </main>
 <script type="module">
 // PEGA AQUÍ tu configuración de Firebase en lugar de null
@@ -41,7 +42,7 @@ const CONFIG = {apiKey:"AIzaSyA0r_VBX0pzYQttsnA3mgV6rrT-GhjnMmM",authDomain:"pla
 
 const $=id=>document.getElementById(id),el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e};
 const COL=["#e0457b","#1f9d8a","#e58a00","#3b7ddd","#8b4fd8","#5a9e2f","#d9482b","#7a6a58"],NC=["","#1f8a5b","#c27c00","#cc2f6b"],CT=["","bajo","medio","alto"];
-const N=["dispo","lugares","gustos","planes","perfiles"];let D={dispo:{},lugares:{},gustos:{},planes:{}},vista=0,horas={},nombres={},user=null,gid="",sel=new Set(),punto=null,fs,base,offs=[];
+const N=["dispo","lugares","gustos","planes","perfiles"];let D={dispo:{},lugares:{},gustos:{},planes:{}},vista=0,info={},horas={},nombres={},user=null,gid="",sel=new Set(),punto=null,fs,base,offs=[];
 const m=new Date();m.setDate(1);
 const limpio=t=>t.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"-");
 const yo=()=>$("yo").value.trim(),clave=()=>user.uid,estado=t=>{$("toast").textContent=t;clearTimeout(window.tt);window.tt=setTimeout(()=>$("toast").textContent="",6000)};
@@ -51,7 +52,11 @@ const boton=(t,f,c)=>{const b=el("button",t,c);b.onclick=()=>f(b);return b};
 const conNombre=()=>yo()?true:($("yo").focus(),estado("Escribe tu nombre primero."),false);
 function tarjeta(l,extra){const a=el("article");a.style.borderLeftColor=NC[l.costo];const link=el("a","Abrir en OpenStreetMap");link.target="_blank";
 link.href=l.lat?`https://www.openstreetmap.org/?mlat=${+l.lat}&mlon=${+l.lng}#map=17/${+l.lat}/${+l.lng}`:"https://www.openstreetmap.org/search?query="+encodeURIComponent(l.nombre+" "+l.dir);
-a.append(el("h3",l.nombre),el("p",`Costo ${CT[l.costo]}. ${l.dir} ${extra||""}`),link);return a}
+a.append(el("h3",l.nombre),el("p",`Costo ${CT[l.costo]}. ${l.dir} ${extra||""}`),link);
+const ig=insta(l.ig||"");if(ig){const i=el("a","Ver Instagram");i.href=ig;i.target="_blank";i.rel="noopener";a.append(el("br"),i)}return a}
+function insta(v){v=v.trim();if(!v)return "";if(/^@?[\w.]+$/.test(v)&&!/instagram\.com/i.test(v))return "https://www.instagram.com/"+v.replace("@","")+"/";const u=v.match(/^(?:https?:\/\/)?(?:www\.)?instagram\.com\/(\S+)$/i);return u?"https://www.instagram.com/"+u[1]:null}
+let editId="";
+function formulario(id){const l=D.lugares[id];editId=l?id:"";$("nom").value=l?.nombre||"";$("dir").value=l?.dir||"";$("ig").value=l?.ig||"";$("costo").value=l?.costo||"1";punto=l?.lat?{lat:l.lat,lng:l.lng}:null;$("as").textContent=l?"Guardar cambios":"Guardar lugar";$("cancelar").hidden=!l}
 const mapa=L.map("map").setView([34.05,-118.24],10),capa=L.layerGroup().addTo(mapa);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© colaboradores de OpenStreetMap"}).addTo(mapa);
 const marcar=p=>{punto=p;pintar()};mapa.on("click",e=>marcar({lat:e.latlng.lat,lng:e.latlng.lng}));
@@ -70,6 +75,9 @@ $("leyenda").replaceChildren(...gente.map(u=>{const x=D.perfiles[u]||[...dias,..
 const lugares=Object.entries(D.lugares);capa.clearLayers();
 lugares.forEach(([,l])=>l.lat&&L.circleMarker([l.lat,l.lng],{color:NC[l.costo],radius:9}).bindPopup(el("b",l.nombre)).addTo(capa));
 if(punto)L.circleMarker([punto.lat,punto.lng],{radius:11}).addTo(capa);
+$("pool").replaceChildren(...lugares.map(([id,l])=>{const t=tarjeta(l),row=el("div","","row");row.append(boton("✏️ Editar",()=>{formulario(id);pintar();if(punto)mapa.setView([punto.lat,punto.lng],16);$("nom").focus()}));t.append(row);return t}));
+const ids=info.miembros||[];$("cuantos").textContent="Miembros ("+ids.length+")";
+$("miembros").replaceChildren(...ids.map(u=>{const x=D.perfiles[u],row=el("p",(x?.nombre||"Aún sin nombre")+(u==user?.uid?" (tú)":"")+(u==info.dueno?" 👑 creó el grupo":"")),i=el("i");i.style.background=x?.color||"#999";row.prepend(i," ");return row}));
 const mios=D.gustos[clave()]?.lugares||[];
 $("elegir").replaceChildren(...lugares.map(([id,l])=>{const t=tarjeta(l),si=mios.includes(id),r=el("div","","row");
 r.append(boton(si?"✓ Lo quiero":"Elegir",()=>conNombre()&&poner("gustos",clave(),{uid:user.uid,nombre:yo(),lugares:si?mios.filter(x=>x!=id):[...mios,id]}),si?"on":""),boton("Borrar",b=>b.textContent=="Borrar"?b.textContent="Confirmar borrado":poner("lugares",id)));t.append(r);return t}));
@@ -86,8 +94,8 @@ else $("reco").append(el("p","Falta un día con horas en común y al menos un lu
 $("planes").replaceChildren(...Object.entries(D.planes).map(([id,pl])=>{const a=el("article"),r=el("div","","row"),q=v=>Object.entries(pl.van).filter(e=>e[1]==v).map(e=>e[0]).join(", ")||"nadie aún";
 [["Puedo",true],["No puedo",false]].forEach(([t,v])=>r.append(boton(t,()=>conNombre()&&poner("planes",id,{...pl,van:{...pl.van,[yo()]:v}}),pl.van[yo()]===v?"on":"")));
 a.append(el("h3","Plan confirmado"),el("p",pl.texto),el("p","✅ "+q(true)),el("p","❌ "+q(false)),r);return a}))}
-function ver_(i){vista=i;[0,1,2,3].forEach(n=>$("v"+n).hidden=n!=i);$("mesbar").hidden=!(i==0||i==3);[...$("nav").children].forEach((b,n)=>b.className=n==i?"on":"");if(i==1)mapa.invalidateSize()}
-["1. Mis días","2. Lugares","3. Elegir","4. Coincidencias"].forEach((t,i)=>$("nav").append(boton(t,()=>ver_(i))));
+function ver_(i){vista=i;[0,1,2,3,4].forEach(n=>$("v"+n).hidden=n!=i);$("mesbar").hidden=!(i==0||i==3);[...$("nav").children].forEach((b,n)=>b.className=n==i?"on":"");if(i==1)mapa.invalidateSize()}
+["1. Mis días","2. Lugares","3. Elegir","4. Coincidencias","Miembros"].forEach((t,i)=>$("nav").append(boton(t,()=>ver_(i))));
 $("ant").onclick=()=>{m.setMonth(m.getMonth()-1);pintar()};$("sig").onclick=()=>{m.setMonth(m.getMonth()+1);pintar()};
 $("de").onchange=$("a").onchange=()=>{horas={};pintar()};
 $("gd").onclick=async()=>{if(!conNombre())return;const L=[...sel].map(f=>({f,...(horas[f]||{de:$("de").value,a:$("a").value})}));if(!L.length||L.some(x=>!(x.de<x.a))){estado("Marca días y revisa las horas.");return}
@@ -95,16 +103,19 @@ try{const lote=fs.writeBatch(base);L.forEach(x=>lote.set(fs.doc(base,"grupos",gi
 $("qd").onclick=async()=>{if(!conNombre())return;for(const f of [...sel]){if(await poner("dispo",clave()+"_"+f))sel.delete(f)}pintar()};
 $("buscar").onclick=async()=>{try{const r=await(await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+encodeURIComponent($("dir").value||$("nom").value))).json();
 if(!r[0]){estado("No encontré esa dirección. Toca el mapa.");return}mapa.setView([r[0].lat,r[0].lon],16);marcar({lat:+r[0].lat,lng:+r[0].lon})}catch{estado("La búsqueda falló. Toca el mapa.")}};
+$("cancelar").onclick=()=>{formulario("");pintar()};
 $("as").onclick=async()=>{const nombre=$("nom").value.trim();if(!nombre){$("nom").focus();return}
-const dir=$("dir").value.trim(),c=+$("costo").value,p=punto;punto=null;$("nom").value=$("dir").value="";$("costo").value="1";
-const listo=poner("lugares","l"+Date.now(),{nombre,dir,costo:c,...p});pintar();$("nom").focus();
-if(await listo)estado("Lugar guardado ✅");else{$("nom").value=nombre;$("dir").value=dir;$("costo").value=c;punto=p;pintar()}};
+const ig=insta($("ig").value);if(ig===null){estado("Revisa el Instagram: pega el enlace del perfil o la publicación, o escribe @usuario.");return}
+const id=editId||"l"+Date.now(),dato={nombre,dir:$("dir").value.trim(),ig,costo:+$("costo").value,...punto};
+formulario("");const listo=poner("lugares",id,dato);pintar();
+if(await listo)estado("Lugar guardado ✅");else{editId=id;$("nom").value=nombre;$("dir").value=dato.dir;$("ig").value=ig;$("costo").value=dato.costo;punto=dato.lat?{lat:dato.lat,lng:dato.lng}:null;pintar()}};
 const pantalla=p=>["pLogin","pNombre","pGrupos","app"].forEach(x=>$(x).hidden=x!=p);
 const lee=k=>{try{return localStorage.getItem(k)}catch{return null}},guarda=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 const perfil=()=>gid&&poner("perfiles",user.uid,{uid:user.uid,nombre:yo(),color:$("color").value});
-function conectar(id){offs.forEach(f=>f());offs=[];gid=id;sel.clear();horas={};punto=null;D={dispo:{},lugares:{},gustos:{},planes:{},perfiles:{}};if(!id)return;
+function conectar(id){offs.forEach(f=>f());offs=[];gid=id;sel.clear();horas={};formulario("");D={dispo:{},lugares:{},gustos:{},planes:{},perfiles:{}};info={};if(!id)return;
 pantalla("app");$("titulo").textContent=nombres[id]||"";$("hola").textContent="Hola, "+yo();$("color2").value=$("color").value;ver_(0);pintar();perfil();
-offs=N.map(c=>fs.onSnapshot(fs.collection(base,"grupos",id,c),s=>{D[c]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));pintar()},()=>estado("No tienes acceso a este grupo.")))}
+offs=N.map(c=>fs.onSnapshot(fs.collection(base,"grupos",id,c),s=>{D[c]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));pintar()},()=>estado("No tienes acceso a este grupo.")));
+offs.push(fs.onSnapshot(fs.doc(base,"grupos",id),s=>{info=s.data()||{};$("titulo").textContent=info.nombre||"";pintar()},()=>{}))}
 ver_(0);
 if(!CONFIG)estado("Falta pegar la configuración de Firebase.");
 else{const u="https://www.gstatic.com/firebasejs/10.12.2/";const app=await import(u+"firebase-app.js"),au=await import(u+"firebase-auth.js");fs=await import(u+"firebase-firestore.js");
