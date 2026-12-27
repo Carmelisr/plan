@@ -38,7 +38,7 @@ input,select,button{font-size:16px;min-height:44px}input[type=color]{width:56px}
 <div class="row">Desde <input id="de" type="time" value="15:00"> hasta <input id="a" type="time" value="20:00"></div>
 <p id="cuenta"></p><div id="horas"></div>
 <div class="row"><button class="on" id="gd">Guardar mis días</button><button id="qd">Quitar los marcados</button></div></section>
-<section id="v1"><h2>Pool de lugares</h2><div class="row"><input id="nom" placeholder="Nombre"><input id="dir" placeholder="Dirección y ciudad"><input id="ig" placeholder="Instagram: enlace o @usuario">
+<section id="v1"><h2>Propuestas</h2><div class="row"><input id="nom" placeholder="Nombre"><input id="dir" placeholder="Dirección y ciudad"><input id="ig" placeholder="Instagram: enlace o @usuario">
 <select id="costo"><option value="1">🟢 Bajo</option><option value="2">🟡 Medio</option><option value="3">🔴 Alto</option></select></div>
 <div class="row"><button id="buscar">Buscar en el mapa</button><button class="on" id="as">Guardar lugar</button><button id="cancelar" hidden>Cancelar</button></div><div id="map"></div><p>También puedes tocar el mapa para poner el punto.</p><div id="pool"></div></section>
 <section id="v2"><h2>¿A cuáles quieres ir?</h2><div id="elegir"></div></section>
@@ -103,8 +103,8 @@ else $("reco").append(el("p","Falta un día con horas en común y al menos un lu
 $("planes").replaceChildren(...Object.entries(D.planes).map(([id,pl])=>{const a=el("article"),r=el("div","","row"),q=v=>Object.entries(pl.van).filter(e=>e[1]==v).map(e=>e[0]).join(", ")||"nadie aún";
 [["Puedo",true],["No puedo",false]].forEach(([t,v])=>r.append(boton(t,()=>conNombre()&&poner("planes",id,{...pl,van:{...pl.van,[yo()]:v}}),pl.van[yo()]===v?"on":"")));
 a.append(el("h3","Plan confirmado"),el("p",pl.texto),el("p","✅ "+q(true)),el("p","❌ "+q(false)),r);return a}))}
-function ver_(i){vista=i;[0,1,2,3,4].forEach(n=>$("v"+n).hidden=n!=i);$("mesbar").hidden=!(i==0||i==3);$("ayuda").hidden=i!=0;[...$("nav").children].forEach((b,n)=>b.className=n==i?"on":"");if(i==1)mapa.invalidateSize()}
-["1. Disponibilidad","2. Lugares","3. Elegir","4. Coincidencias","Miembros"].forEach((t,i)=>$("nav").append(boton(t,()=>ver_(i))));
+function ver_(i){vista=i;[0,1,2,3,4].forEach(n=>$("v"+n).hidden=n!=i);$("mesbar").hidden=!(i==0||i==3);$("ayuda").hidden=i>1;$("ayuda").textContent="📌 "+["Elige tus días libres junto con tu hora; luego cruzamos horarios en Coincidencias.","Agrega los sitios que te gustaría probar; luego votan en Elegir."][i];[...$("nav").children].forEach((b,n)=>b.className=n==i?"on":"");if(i==1)mapa.invalidateSize()}
+["1. Disponibilidad","2. Propuestas","3. Elegir","4. Coincidencias","Miembros"].forEach((t,i)=>$("nav").append(boton(t,()=>ver_(i))));
 $("ant").onclick=()=>{m.setMonth(m.getMonth()-1);pintar()};$("sig").onclick=()=>{m.setMonth(m.getMonth()+1);pintar()};
 $("de").onchange=$("a").onchange=()=>{horas={};pintar()};
 $("gd").onclick=async()=>{if(!conNombre())return;const L=[...sel].map(f=>({f,...(horas[f]||{de:$("de").value,a:$("a").value})}));if(!L.length||L.some(x=>!(x.de<x.a))){estado("Marca días y revisa las horas.");return}
